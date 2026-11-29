@@ -37,7 +37,7 @@ function realJava(src, mainClass) {
   mkdirSync(dir, { recursive: true });
   try {
     const all = join(dir, 'All.java');
-    writeFileSync(all, src.replace(/^public class/gm, 'class').replace(/^public final class/gm, 'final class'));
+    writeFileSync(all, src.replace(/^public ((?:abstract |final |sealed |non-sealed )*)class/gm, '$1class'));
     execSync(`javac -d ${dir}/out ${all}`, { stdio: 'pipe' });
     try {
       const out = execSync(`java -cp ${dir}/out ${mainClass} 2>&1`, { stdio: 'pipe', env: { ...process.env, JAVA_TOOL_OPTIONS: '', _JAVA_OPTIONS: '' } }).toString();

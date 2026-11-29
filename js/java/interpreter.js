@@ -104,8 +104,66 @@ export class Interpreter {
       }
     }
 
+    // final / sealed classes (book 2.4.4 and 2.4.5)
+    for (const info of this.classes.values()) {
+      const mods = info.decl.modifiers;
+      info.isFinal = !!mods.final;
+      info.isSealed = !!mods.sealed;
+      info.isNonSealed = !!mods.nonSealed;
+      const flag = (msg, line = info.decl.line) => {
+        info.problem = info.problem || msg;
+        this.problem(msg, line);
+      };
+      if (mods.abstract && mods.final) flag(`The class ${info.name} can be either abstract or final, not both`);
+      if ([mods.final, mods.sealed, mods.nonSealed].filter(Boolean).length > 1) {
+        flag(`Illegal combination of modifiers for the class ${info.name}; only one of final, sealed or non-sealed is permitted`);
+      }
+      // permits: every listed class must exist and extend this class
+      if (info.decl.permits) {
+        if (!mods.sealed) flag(`Syntax error on token "permits": only a sealed class can have a permits clause`, info.decl.permitsLine);
+        for (const p of info.decl.permits) {
+          const simple = p.slice(p.lastIndexOf('.') + 1);
+          const c = this.classes.get(simple);
+          if (!c) flag(`${p} cannot be resolved to a type`, info.decl.permitsLine);
+          else if (c.superCls !== info) flag(`Permitted class ${simple} does not declare ${info.name} as direct super class`, info.decl.permitsLine);
+        }
+      }
+      if (mods.sealed && !info.decl.permits && ![...this.classes.values()].some(c => c.superCls === info)) {
+        flag(`Sealed class or interface lacks the permits clause and no class or interface from the same compilation unit declares ${info.name} as its direct superclass or superinterface`);
+      }
+      const parent = info.superCls;
+      if (mods.nonSealed && !(parent && parent.decl.modifiers.sealed)) {
+        flag(`A class ${info.name} declared as non-sealed should have either a sealed direct superclass or a sealed direct superinterface`);
+      }
+      if (!parent) continue;
+      const pm = parent.decl.modifiers;
+      if (pm.final) flag(`The type ${info.name} cannot subclass the final class ${parent.name}`);
+      if (pm.sealed) {
+        // without "permits", every class of the same paste that extends it is allowed
+        const allowed = parent.decl.permits ? parent.decl.permits.map(p => p.slice(p.lastIndexOf('.') + 1)) : null;
+        if (allowed && !allowed.includes(info.name)) {
+          flag(`The type ${info.name} extending a sealed class ${parent.name} should be a permitted subtype of ${parent.name}`);
+        } else if (!mods.final && !mods.sealed && !mods.nonSealed) {
+          flag(`The class ${info.name} with a sealed direct superclass or a sealed direct superinterface ${parent.name} should be a sealed, non-sealed or final class`);
+        }
+      }
+    }
+
     // Checks that Eclipse would show as red marks before running.
     for (const info of this.classes.values()) {
+      // final methods cannot be written again in a child (book 2.4.4)
+      for (const m of info.methods) {
+        if (m.modifiers.final && m.abstract) {
+          m.problem = `The abstract method ${sigOf(m)} in type ${info.name} can only set a visibility modifier, one of public or protected`;
+          this.problem(m.problem, m.line);
+        }
+        if (!info.superCls || m.modifiers.static) continue;
+        const parentM = this.allMethods(info.superCls).find(pm => sigOf(pm) === sigOf(m) && !pm.modifiers.static);
+        if (parentM && parentM.modifiers.final && parentM.modifiers.visibility !== 'private') {
+          m.problem = `Cannot override the final method from ${parentM.owner.name}`;
+          this.problem(m.problem, m.line);
+        }
+      }
       // abstract methods: only in abstract classes, and concrete children must write them all
       for (const m of info.methods) {
         if (m.abstract && !info.isAbstract) {
@@ -1675,6 +1733,8 @@ export class Interpreter {
     const classes = [...this.classes.values()].map(c => ({
       name: c.name, pkg: c.pkg, isPublic: c.isPublic, line: c.decl.line, endLine: c.decl.endLine,
       superName: c.superCls ? c.superCls.name : null, isAbstract: c.isAbstract,
+      isFinal: !!c.isFinal, isSealed: !!c.isSealed, isNonSealed: !!c.isNonSealed,
+      permits: c.isSealed ? (c.decl.permits ? c.decl.permits.map(p => p.slice(p.lastIndexOf('.') + 1)) : [...this.classes.values()].filter(k => k.superCls === c).map(k => k.name)) : null,
       fields: [...c.fields.values()].map(f => ({
         name: f.name, type: typeName(f.type), visibility: f.modifiers.visibility, static: f.modifiers.static, final: f.modifiers.final, line: f.line,
         value: f.modifiers.static ? this.describeValue(c.statics.get(f.name)) : null,
@@ -1682,7 +1742,7 @@ export class Interpreter {
       ctors: c.ctors.map(m => ({ params: m.params.map(p => typeName(p.type) + ' ' + p.name), visibility: m.modifiers.visibility, line: m.line })),
       methods: c.methods.map(m => ({
         name: m.name, params: m.params.map(p => typeName(p.type) + ' ' + p.name), returnType: typeName(m.returnType),
-        visibility: m.modifiers.visibility, static: m.modifiers.static, line: m.line, abstract: !!m.abstract,
+        visibility: m.modifiers.visibility, static: m.modifiers.static, line: m.line, abstract: !!m.abstract, final: !!m.modifiers.final,
       })),
     }));
 

@@ -107,6 +107,24 @@ export function buildConcepts(run, uml) {
     });
   }
 
+  // sealed / final classes (who may extend)
+  const sealed = classes.find(c => c.isSealed);
+  const fin = classes.find(c => c.isFinal);
+  if (sealed) {
+    const kids = sealed.permits || [];
+    cards.push({
+      key: 'sealed', title: 'sealed & final', color: NEON.red,
+      draw: fan([chip(`sealed ${sealed.name}`, NEON.red, '🔏')], kids.slice(0, 3).map(k => chip(k, NEON.green))),
+      caption: `Only ${kids.join(', ') || 'the listed classes'} may extend ${sealed.name}. Each child says final, sealed or non-sealed.`,
+    });
+  } else if (fin) {
+    cards.push({
+      key: 'final', title: 'final class', color: NEON.red,
+      draw: chain([chip(`final ${fin.name}`, NEON.red, '🔒'), chip('extends', NEON.amber, null, true), chip('✗ nobody', NEON.pink, null, true)]),
+      caption: `${fin.name} is final: you can build objects of it, but no class can extend it.`,
+    });
+  }
+
   // Composition / agrégation / two-way, from the UML analysis
   const rels = uml ? uml.relations : [];
   const comp = rels.filter(r => r.kind === 'composition');

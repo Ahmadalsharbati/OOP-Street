@@ -750,11 +750,15 @@ function blueprintCard(c, hasObjects, events, color, open) {
   const rowField = (f) => `<div class="row${blocked.has(f.name) ? ' blocked' : ''}">${badges(f)}<span class="n">${esc(f.name)}</span><span class="t">${esc(f.type)}</span></div>`;
   const rowCtor = (k) => `<div class="row${called.has('<init>') ? ' set' : ''}">${badges(k)}<span class="code">new ${esc(c.name)}(${esc(paramTypes(k.params))})</span></div>`;
   const autoCtor = `<div class="row${called.has('<init>') ? ' set' : ''}">${badges({ visibility: 'public' })}<span class="code">new ${esc(c.name)}()</span><span class="note">auto</span></div>`;
-  const rowMethod = (m) => `<div class="row${called.has(m.name) ? ' set' : blocked.has(m.name) ? ' blocked' : ''}">${badges(m)}<span class="code${m.abstract ? ' abstract' : ''}">${esc((m.static ? c.name + '.' : '.') + m.name + '(' + paramTypes(m.params) + ')')}</span><span class="t">${m.abstract ? 'abstract' : m.returnType === 'void' ? '' : esc(m.returnType)}</span></div>`;
+  const rowMethod = (m) => `<div class="row${called.has(m.name) ? ' set' : blocked.has(m.name) ? ' blocked' : ''}">${badges(m)}<span class="code${m.abstract ? ' abstract' : ''}">${esc((m.static ? c.name + '.' : '.') + m.name + '(' + paramTypes(m.params) + ')')}</span><span class="t">${m.abstract ? 'abstract' : (m.final ? 'final ' : '') + (m.returnType === 'void' ? '' : esc(m.returnType))}</span></div>`;
   const onlyStatic = c.methods.every(m => m.static) && !inst.length && !c.ctors.length && !c.superName;
   const ext = c.superName ? `<div class="ext">extends ${esc(c.superName)}</div>` : '';
-  const abs = c.isAbstract ? `<div class="abs">abstract · no house can be built from it</div>` : '';
-  const title = `<div class="title"><span class="dot"></span>${c.isAbstract ? '<i>abstract</i> ' : ''}class ${esc(c.name)}${c.pkg ? `<span class="pkg">${esc(c.pkg)}</span>` : ''}<span class="toggle">${open ? '−' : '+'}</span></div>${ext}${abs}`;
+  const abs = (c.isAbstract ? `<div class="abs">abstract · no house can be built from it</div>` : '')
+    + (c.isFinal ? `<div class="abs seal">🔒 final · no class can extend it</div>` : '')
+    + (c.isSealed ? `<div class="abs seal">🔏 sealed · only ${c.permits && c.permits.length ? c.permits.map(esc).join(', ') : 'nobody'} can extend it</div>` : '')
+    + (c.isNonSealed ? `<div class="abs">non-sealed · open again: any class can extend it</div>` : '');
+  const kw = (c.isAbstract ? '<i>abstract</i> ' : '') + (c.isFinal ? '<i>final</i> ' : '') + (c.isSealed ? '<i>sealed</i> ' : '') + (c.isNonSealed ? '<i>non-sealed</i> ' : '');
+  const title = `<div class="title"><span class="dot"></span>${kw}class ${esc(c.name)}${c.pkg ? `<span class="pkg">${esc(c.pkg)}</span>` : ''}<span class="toggle">${open ? '−' : '+'}</span></div>${ext}${abs}`;
 
   if (!open) {
     // small: a summary + only the members used in this step

@@ -58,7 +58,12 @@ export function tokenize(src) {
     if (/[A-Za-z_$]/.test(c)) {
       let j = i;
       while (j < src.length && /[A-Za-z0-9_$]/.test(src[j])) j++;
-      const word = src.slice(i, j);
+      let word = src.slice(i, j);
+      // "non-sealed" is one word in Java (Java 17)
+      if (word === 'non' && src.slice(j, j + 7) === '-sealed' && !/[A-Za-z0-9_$]/.test(src[j + 7] || '')) {
+        word = 'non-sealed';
+        j += 7;
+      }
       advance(j - i);
       tokens.push({ type: KEYWORDS.has(word) ? 'keyword' : 'ident', value: word, ...start });
       continue;

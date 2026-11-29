@@ -358,6 +358,7 @@ details[open] > summary.v-row::before { transform: rotate(90deg); }
 .card .row .from { font-family: var(--sans); font-size: 9.5px; color: #6d28d9; background: #ede9fe; border-radius: 4px; padding: 0 4px; }
 .card .ext { font-family: var(--mono); font-size: 11px; color: #6d28d9; padding: 0 11px 2px; }
 .card .abs { font-size: 10.5px; color: var(--muted); padding: 0 11px 2px; font-style: italic; }
+.card .abs.seal { color: #b4232a; font-style: normal; font-weight: 600; }
 .card .code.abstract { font-style: italic; color: var(--muted); }
 .bd.prot { background: #ede9fe; color: #6d28d9; }
 .uml-svg .uml-title.abstract, .uml-svg .uml-line.abstract { font-style: italic; }

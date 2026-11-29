@@ -66,6 +66,7 @@ export function analyzeUml(program) {
 
   const classes = decls.map(c => ({
     name: c.name, pkg: c.pkg, line: c.line, abstract: !!c.modifiers.abstract, superName: c.superName,
+    stereo: c.modifiers.abstract ? 'abstract' : c.modifiers.final ? 'final' : c.modifiers.sealed ? 'sealed' : c.modifiers.nonSealed ? 'non-sealed' : '',
     fields: c.fields
       .filter(f => !(names.has(f.type.name) && !f.modifiers.static)) // relations are drawn as lines, not as fields
       .map(f => ({ name: f.name, type: typeText(f.type), vis: f.modifiers.visibility, static: f.modifiers.static, final: f.modifiers.final })),
@@ -163,7 +164,7 @@ export function renderUml(model, options = {}) {
       ...c.ctors.map(k => ({ text: `${VIS[k.vis]} ${k.name}(${k.params.join(', ')})` })),
       ...c.methods.map(m => ({ text: `${VIS[m.vis]} ${m.name}(${m.params.join(', ')})${m.ret === 'void' ? '' : ': ' + m.ret}`, static: m.static, abstract: m.abstract })),
     ];
-    const title = (c.abstract ? '«abstract» ' : '') + c.name;
+    const title = (c.stereo ? '«' + c.stereo + '» ' : '') + c.name;
     const w = Math.max(150, Math.min(340, PAD * 2 + CH * Math.max(title.length + 4, ...lines.map(l => l.text.length), ...ops.map(l => l.text.length))));
     const h = 34 + Math.max(1, lines.length) * LH + 10 + Math.max(1, ops.length) * LH + 8;
     return { c, lines, ops, w, h };
@@ -252,7 +253,7 @@ export function renderUml(model, options = {}) {
     parts.push(`<g class="uml-box${isActive ? ' active' : ''}" data-class="${esc(b.c.name)}">`);
     parts.push(`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="10" fill="#fff" stroke="${isActive ? '#facc15' : '#d5d9e2'}" stroke-width="${isActive ? 3 : 1.2}"/>`);
     parts.push(`<path d="M${b.x} ${b.y + 10} a10 10 0 0 1 10 -10 h${b.w - 20} a10 10 0 0 1 10 10 v20 h-${b.w} z" fill="${color}"/>`);
-    parts.push(`<text x="${b.x + b.w / 2}" y="${b.y + 20}" text-anchor="middle" class="uml-title${b.c.abstract ? ' abstract' : ''}">${b.c.abstract ? '«abstract» ' : ''}${esc(b.c.name)}</text>`);
+    parts.push(`<text x="${b.x + b.w / 2}" y="${b.y + 20}" text-anchor="middle" class="uml-title${b.c.abstract ? ' abstract' : ''}">${b.c.stereo ? '«' + b.c.stereo + '» ' : ''}${esc(b.c.name)}</text>`);
     if (cnt) parts.push(`<text x="${b.x + b.w - 8}" y="${b.y + 20}" text-anchor="end" class="uml-count">${cnt} obj</text>`);
     let yy = b.y + 30 + LH - 3;
     if (!b.lines.length) yy += LH;

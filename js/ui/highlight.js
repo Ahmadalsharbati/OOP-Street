@@ -3,7 +3,7 @@
 const KEYWORDS = new Set(['abstract', 'boolean', 'break', 'case', 'char', 'class', 'continue', 'default', 'do', 'double',
   'else', 'extends', 'false', 'final', 'float', 'for', 'if', 'implements', 'import', 'instanceof', 'int', 'interface',
   'long', 'new', 'null', 'package', 'private', 'protected', 'public', 'return', 'short', 'byte', 'static', 'super',
-  'switch', 'this', 'true', 'void', 'while', 'var']);
+  'switch', 'this', 'true', 'void', 'while', 'var', 'sealed', 'permits']);
 
 const TOKEN = /(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(@\w+)|(\b\d+(?:\.\d+)?[dDfFlL]?\b)|([A-Za-z_$][\w$]*)(\s*\()?/g;
 
@@ -29,5 +29,7 @@ export function highlightJava(src) {
       if (paren) out += esc(paren);
     } else out += esc(all);
   }
-  return out + esc(src.slice(last));
+  out += esc(src.slice(last));
+  // non-sealed is one keyword
+  return out.replace(/\bnon-<span class="tk-kw">sealed<\/span>/g, '<span class="tk-kw">non-sealed</span>');
 }

@@ -103,10 +103,18 @@ class Parser {
   }
 
   parseModifiers() {
-    const mods = { visibility: 'package', static: false, final: false, abstract: false };
+    const mods = { visibility: 'package', static: false, final: false, abstract: false, sealed: false, nonSealed: false };
     for (;;) {
       this.skipAnnotations();
       const tk = this.tok;
+      // sealed / non-sealed are "contextual" words: only modifiers before class
+      if (tk.type === 'ident' && (tk.value === 'sealed' || tk.value === 'non-sealed')
+          && (this.is('class', this.peek()) || this.peek().type === 'keyword' && MODIFIERS.has(this.peek().value) || this.is('interface', this.peek()))) {
+        this.next();
+        if (tk.value === 'sealed') mods.sealed = true; else mods.nonSealed = true;
+        mods.sealedLine = tk.line;
+        continue;
+      }
       if (tk.type === 'keyword' && MODIFIERS.has(tk.value)) {
         this.next();
         if (tk.value === 'public' || tk.value === 'private' || tk.value === 'protected') mods.visibility = tk.value;
@@ -131,11 +139,17 @@ class Parser {
       throw new UnsupportedFeature('"implements" (interfaces) is not supported yet.', this.prevLine());
     }
     if (this.is('<')) throw new UnsupportedFeature('Generic classes are not supported yet.', this.tok.line);
+    let permits = null, permitsLine = null;
+    if (this.isIdent() && this.tok.value === 'permits') {
+      permitsLine = this.next().line;
+      permits = [this.parseQualifiedName()];
+      while (this.accept(',')) permits.push(this.parseQualifiedName());
+    }
     this.expect('{');
 
     const cls = {
       kind: 'Class', name, pkg, imports: [...imports], modifiers: mods,
-      superName, fields: [], ctors: [], methods: [], line, endLine: line,
+      superName, permits, permitsLine, fields: [], ctors: [], methods: [], line, endLine: line,
     };
 
     while (!this.is('}')) {
