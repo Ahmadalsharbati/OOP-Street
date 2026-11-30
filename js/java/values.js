@@ -39,6 +39,7 @@ export function valueTypeName(v) {
   switch (v.t) {
     case 'ref': return v.obj.isArray ? typeName(v.obj.elemType) + '[]' : v.obj.cls.name;
     case 'class': return v.cls.name;
+    case 'lib': return v.cls;
     default: return v.t;
   }
 }
@@ -110,4 +111,39 @@ export class SeededRandom {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
+}
+
+// java.util.Random, with the exact algorithm of the JDK (48-bit LCG),
+// so new Random(42) gives the same numbers as real Java.
+const MULT = 0x5DEECE66Dn, ADD = 0xBn, MASK = (1n << 48n) - 1n;
+export class JavaRandom {
+  constructor(seed) { this.seed = (BigInt.asIntN(64, BigInt(seed)) ^ MULT) & MASK; }
+  next(bits) {
+    this.seed = (this.seed * MULT + ADD) & MASK;
+    return Number(BigInt.asIntN(32, this.seed >> BigInt(48 - bits)));
+  }
+  nextInt(bound) {
+    if (bound === undefined) return this.next(32);
+    if ((bound & -bound) === bound) return Number((BigInt(bound) * BigInt(this.next(31))) >> 31n);
+    let bits, val;
+    do {
+      bits = this.next(31);
+      val = bits % bound;
+    } while (((bits - val + (bound - 1)) | 0) < 0);
+    return val;
+  }
+  // Java 17: RandomSupport.boundedNextInt
+  nextIntRange(origin, bound) {
+    let r = this.nextInt();
+    const n = (bound - origin) | 0, m = (n - 1) | 0;
+    if ((n & m) === 0) return ((r & m) + origin) | 0;
+    if (n > 0) {
+      for (let u = r >>> 1; ((u + m - (r = u % n)) | 0) < 0; u = this.nextInt() >>> 1);
+      return (r + origin) | 0;
+    }
+    while (r < origin || r >= bound) r = this.nextInt();
+    return r;
+  }
+  nextDouble() { return (this.next(26) * 134217728 + this.next(27)) * 2 ** -53; }
+  nextBoolean() { return this.next(1) !== 0; }
 }

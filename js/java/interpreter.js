@@ -593,7 +593,8 @@ export class Interpreter {
       if (from === 'char' && (tn === 'short' || tn === 'byte')) return -1;
       return NUMERIC_RANK[from] < NUMERIC_RANK[tn] ? NUMERIC_RANK[tn] - NUMERIC_RANK[from] : -1;
     }
-    if (tn === 'Object') return v.t === 'ref' || v.t === 'String' || v.t === 'null' ? 2 : 5;
+    if (tn === 'Object') return v.t === 'ref' || v.t === 'String' || v.t === 'null' || v.t === 'lib' ? 2 : 5;
+    if (v.t === 'lib') return v.cls === tn ? 0 : -1;
     if (tn === 'String') return v.t === 'String' ? 0 : v.t === 'null' ? 1 : -1;
     if (tn === 'Integer') return v.t === 'int' ? 1 : v.t === 'null' ? 1 : -1;
     if (tn === 'Double') return v.t === 'double' ? 1 : v.t === 'null' ? 1 : -1;
@@ -1383,6 +1384,7 @@ export class Interpreter {
     if (l.t === 'null' || r.t === 'null') return l.t === r.t;
     if (l.t === 'String' && r.t === 'String') return forSwitch ? l.v === r.v : l.sid === r.sid;
     if (l.t === 'ref' && r.t === 'ref') return l.obj === r.obj;
+    if (l.t === 'lib' && r.t === 'lib') return l === r;
     return false;
   }
 
@@ -1492,6 +1494,7 @@ export class Interpreter {
     const args = yield* this.evalArgs(e.args);
 
     if (target.t === 'String') return yield* this.builtins.stringMethod(target, name, args, e.line);
+    if (target.t === 'lib') return this.builtins.libMethod(target, name, args, e.line);
     if (target.t === 'ref' && target.obj.isArray) {
       if (name === 'clone' && args.length === 0) {
         const src = target.obj;
@@ -1575,6 +1578,7 @@ export class Interpreter {
   // String.valueOf(x): calls toString() on objects — this is why println(jean) runs your toString()
   *stringOf(v, line) {
     if (v === undefined) throw new CompilationProblem('Type mismatch: cannot convert from void to String', line);
+    if (v.t === 'lib') return 'java.util.' + v.cls + '@' + v.hash;
     if (v.t === 'ref') {
       const obj = v.obj;
       if (obj.isArray) {
@@ -1691,6 +1695,7 @@ export class Interpreter {
     switch (v.t) {
       case 'null': return { kind: 'null', text: 'null' };
       case 'String': return { kind: 'string', text: v.v };
+      case 'lib': return { kind: 'prim', type: v.cls, text: v.cls + ' (Java library)' };
       case 'ref':
         return v.obj.isArray
           ? { kind: 'array', id: v.obj.id, type: typeName(v.obj.elemType) + '[]', length: v.obj.items.length }

@@ -4,7 +4,7 @@
 import { CompilationProblem, JavaException, UnsupportedFeature } from './errors.js';
 import {
   NULL, mkInt, mkLong, mkDouble, mkBool, mkChar, mkStr, mkRef,
-  isNumeric, numOf, valueTypeName, primitiveToString, formatDouble,
+  isNumeric, numOf, valueTypeName, primitiveToString, formatDouble, JavaRandom,
 } from './values.js';
 
 // Library classes known by name. Those in java.util need an import, like in real Java.
@@ -16,7 +16,6 @@ const LATER = {
   Scanner: 'Scanner (keyboard input) is not supported yet. Put your values directly in the code.',
   ArrayList: 'ArrayList is not supported yet (it comes later). Use an array for now.',
   List: 'List is not supported yet (it comes later). Use an array for now.',
-  Random: 'Random is not supported yet. Use Math.random().',
 };
 
 export class BuiltinClasses {
@@ -29,8 +28,40 @@ export class BuiltinClasses {
       if (args[0].t === 'String') return mkStr(args[0].v);
       if (args[0].t === 'ref' && args[0].obj.isArray && args[0].obj.elemType.name === 'char') return mkStr(args[0].obj.items.map(c => c.v).join(''));
     }
+    if (name === 'Random') {
+      // without a seed: a fixed seed per Random, so Back and Replay show the same numbers
+      if (args.length === 0) return this.mkLib('Random', new JavaRandom(Math.floor(this.it.random.next() * 2 ** 31)));
+      if (args.length === 1 && (args[0].t === 'int' || args[0].t === 'long')) return this.mkLib('Random', new JavaRandom(args[0].v));
+      throw new CompilationProblem(`The constructor Random(${args.map(valueTypeName).join(', ')}) is undefined`, line);
+    }
     if (name === 'Object') throw new UnsupportedFeature('new Object() is not supported.', line);
     throw new CompilationProblem(`Cannot instantiate the type ${name}`, line);
+  }
+
+  mkLib(cls, gen) { return { t: 'lib', cls, gen, hash: this.it.hashes.next() }; }
+
+  // methods of library objects (java.util.Random)
+  libMethod(target, name, args, line) {
+    const r = target.gen;
+    const sig = `${name}(${args.map(valueTypeName).join(', ')})`;
+    const ints = args.every(a => a.t === 'int' || a.t === 'char');
+    if (target.cls === 'Random') {
+      if (name === 'nextInt' && args.length === 0) return mkInt(r.nextInt());
+      if (name === 'nextInt' && args.length === 1 && ints) {
+        const b = numOf(args[0]);
+        if (b <= 0) throw new JavaException('java.lang.IllegalArgumentException', 'bound must be positive', line);
+        return mkInt(r.nextInt(b));
+      }
+      if (name === 'nextInt' && args.length === 2 && ints) {
+        const o = numOf(args[0]), b = numOf(args[1]);
+        if (o >= b) throw new JavaException('java.lang.IllegalArgumentException', 'bound must be greater than origin', line);
+        return mkInt(r.nextIntRange(o, b));
+      }
+      if (name === 'nextDouble' && args.length === 0) return mkDouble(r.nextDouble());
+      if (name === 'nextBoolean' && args.length === 0) return mkBool(r.nextBoolean());
+      if (name === 'toString' && args.length === 0) return mkStr('java.util.Random@' + target.hash);
+    }
+    throw new CompilationProblem(`The method ${sig} is undefined for the type ${target.cls}`, line);
   }
 
   staticField(cls, name, line) {

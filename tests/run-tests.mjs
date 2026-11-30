@@ -38,9 +38,9 @@ function realJava(src, mainClass) {
   try {
     const all = join(dir, 'All.java');
     writeFileSync(all, src.replace(/^public ((?:abstract |final |sealed |non-sealed )*)class/gm, '$1class'));
-    execSync(`javac -d ${dir}/out ${all}`, { stdio: 'pipe' });
+    execSync(`javac -encoding UTF-8 -d ${dir}/out ${all}`, { stdio: 'pipe' });
     try {
-      const out = execSync(`java -cp ${dir}/out ${mainClass} 2>&1`, { stdio: 'pipe', env: { ...process.env, JAVA_TOOL_OPTIONS: '', _JAVA_OPTIONS: '' } }).toString();
+      const out = execSync(`java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp ${dir}/out ${mainClass} 2>&1`, { stdio: 'pipe', env: { ...process.env, JAVA_TOOL_OPTIONS: '', _JAVA_OPTIONS: '' } }).toString();
       return clean(out);
     } catch (e) {
       return clean(e.stdout.toString());
