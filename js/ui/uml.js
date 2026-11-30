@@ -15,12 +15,22 @@ export function analyzeUml(program) {
   const decls = program.classes;
   const names = new Set(decls.map(c => c.name));
   const relations = [];
+  // is class a the same as b, or a child of b? (de2 = new DePipe() still creates a De)
+  const byName = new Map(decls.map(c => [c.name, c]));
+  const isA = (a, b) => {
+    for (let n = a, k = 0; n && k < 50; k++) {
+      if (n === b) return true;
+      const d = byName.get(n);
+      n = d && d.superName ? d.superName.slice(d.superName.lastIndexOf('.') + 1) : null;
+    }
+    return false;
+  };
 
   for (const c of decls) {
     for (const f of c.fields) {
       if (f.modifiers.static || !names.has(f.type.name) || PRIMS.has(f.type.name)) continue;
       const many = f.type.dims > 0;
-      const found = findAssignments(c, f.name, f.type.name);
+      const found = findAssignments(c, f.name, f.type.name, isA);
       let kind = 'association', why;
       if (found.created.length) {
         kind = 'composition';
@@ -36,6 +46,26 @@ export function analyzeUml(program) {
       });
     }
   }
+
+  // several simple fields of the same type (j1, j2, j3, j4) = ONE line with the count (4)
+  const grouped = [];
+  for (const r of relations) {
+    if (r.many) { grouped.push(r); continue; }
+    const g = grouped.find(o => !o.many && o.from === r.from && o.to === r.to);
+    if (!g) { grouped.push({ ...r, fields: [r.field], kinds: [r.kind] }); continue; }
+    g.fields.push(r.field);
+    g.kinds.push(r.kind);
+  }
+  for (const g of grouped) {
+    if (!g.fields || g.fields.length < 2) continue;
+    const n = g.fields.length;
+    g.field = n > 3 ? `${g.fields[0]} … ${g.fields[n - 1]}` : g.fields.join(', ');
+    g.card = String(n);
+    g.kind = g.kinds.every(k => k === g.kinds[0]) ? g.kinds[0] : 'association';
+    g.why = `${g.from} has ${n} fields of type ${g.to} (${g.fields.join(', ')}), so the multiplicity is ${n}. ` + g.why;
+  }
+  relations.length = 0;
+  relations.push(...grouped);
 
   // two fields pointing at each other = one bidirectional relation
   const merged = [];
@@ -82,7 +112,7 @@ export function analyzeUml(program) {
 function typeText(t) { return t.name + '[]'.repeat(t.dims || 0); }
 
 // Find how the field gets its value in the class: new B(...) or a parameter.
-function findAssignments(cls, field, typeName) {
+function findAssignments(cls, field, typeName, isA = (a, b) => a === b) {
   const created = [], fromParam = [];
   if (cls.fields.find(f => f.name === field)?.init?.kind === 'New') created.push(`${field} = new ${typeName}(...)`);
   for (const m of [...cls.ctors, ...cls.methods]) {
@@ -90,11 +120,11 @@ function findAssignments(cls, field, typeName) {
     const sig = `${m.isCtor ? cls.name : m.name}(${m.params.map(p => typeText(p.type) + ' ' + p.name).join(', ')})`;
     const locals = new Map(); // local var -> 'new' when it holds a new B(...)
     walk(m.body, (node) => {
-      if (node.kind === 'LocalVar') for (const d of node.decls) if (d.init && d.init.kind === 'New' && d.init.type.name === typeName) locals.set(d.name, 'new');
+      if (node.kind === 'LocalVar') for (const d of node.decls) if (d.init && d.init.kind === 'New' && isA(d.init.type.name, typeName)) locals.set(d.name, 'new');
       if (node.kind !== 'Assign' || node.op !== '=') return;
       if (!targetsField(node.target, field, params)) return;
       const v = node.value;
-      if (v.kind === 'New' && v.type.name === typeName) created.push(`new ${typeName}(...) in ${sig}`);
+      if (v.kind === 'New' && isA(v.type.name, typeName)) created.push(`new ${v.type.name}(...) in ${sig}`);
       else if (v.kind === 'Name' && locals.get(v.name) === 'new') created.push(`new ${typeName}(...) in ${sig}`);
       else if (v.kind === 'Name' && params.has(v.name)) fromParam.push(sig);
     });
@@ -203,7 +233,7 @@ export function renderUml(model, options = {}) {
   model.relations.forEach((r, i) => {
     const A = byName.get(r.from), B = byName.get(r.to);
     if (!A || !B) return;
-    const hot = hotFields.has(r.from + '.' + r.field) || (r.backField && hotFields.has(r.to + '.' + r.backField));
+    const hot = (r.fields || [r.field]).some(f => hotFields.has(r.from + '.' + f)) || (r.backField && hotFields.has(r.to + '.' + r.backField));
     const stroke = hot ? '#d97706' : '#475069';
     if (A === B) {
       // relation to itself: a loop on the right side

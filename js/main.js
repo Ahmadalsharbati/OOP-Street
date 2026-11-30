@@ -441,7 +441,7 @@ function renderUmlPanel() {
   }
   list.replaceChildren(...heritage, ...umlModel.relations.map(r => {
     const d = document.createElement('div');
-    const isHot = hot.has(r.from + '.' + r.field) || (r.backField && hot.has(r.to + '.' + r.backField));
+    const isHot = (r.fields || [r.field]).some(f => hot.has(r.from + '.' + f)) || (r.backField && hot.has(r.to + '.' + r.backField));
     d.className = 'rel' + (isHot ? ' hot' : '');
     const arrow = r.bidirectional ? SYM[r.kind] : SYM[r.kind] + '>';
     const kindName = r.kind === 'aggregation' ? 'agrégation' : r.kind;
